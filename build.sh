@@ -53,8 +53,8 @@ install -Dm644 "$here/assets/wallpaper.png" "$root/usr/share/wallpapers/lime.png
 sys=$root/etc/systemd/system
 rm -rf "$sys/getty@tty1.service.d"
 # No SSH or second network manager in a desktop system
-find "$sys" \( -name 'sshd.service' -o -name 'iwd.service' -o -name 'systemd-networkd*' \
-  -o -name 'ModemManager.service' \) -delete
+find "$sys" -depth \( -name 'sshd.service' -o -name 'iwd.service' -o -name 'systemd-networkd*' \
+  -o -name 'ModemManager.service' \) -exec rm -rf {} +
 mkdir -p "$sys/multi-user.target.wants"
 ln -sf /usr/lib/systemd/system/graphical.target "$sys/default.target"
 ln -sf /usr/lib/systemd/system/sddm.service "$sys/display-manager.service"
