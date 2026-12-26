@@ -1,0 +1,12 @@
+pkgname=lime-desktop
+pkgver=1.0
+pkgrel=1
+pkgdesc="Lime Linux desktop, look and installer"
+arch=('any')
+license=('MIT')
+depends=('lime-release' 'plasma-desktop' 'firefox' 'konsole' 'rsync' 'grub' 'efibootmgr' 'parted' 'dosfstools' 'arch-install-scripts')
+
+package() {
+  cp -r "$startdir/files/." "$pkgdir/"
+  chmod 755 "$pkgdir/usr/bin/lime-install" "$pkgdir/usr/lib/lime/first-login"
+}

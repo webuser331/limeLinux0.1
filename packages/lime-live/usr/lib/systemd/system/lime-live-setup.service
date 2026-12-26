@@ -1,0 +1,12 @@
+[Unit]
+Description=Lime live session setup
+ConditionPathExists=/run/archiso
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/lime-live-setup
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

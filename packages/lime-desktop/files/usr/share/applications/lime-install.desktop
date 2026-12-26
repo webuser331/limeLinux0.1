@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Lime Linux
+Name[ru]=Установить Lime Linux
+Icon=lime-logo
+Exec=konsole --hold -e sudo lime-install
+Categories=System;

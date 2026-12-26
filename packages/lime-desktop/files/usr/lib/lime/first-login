@@ -1,0 +1,13 @@
+#!/bin/sh
+# Applies the Lime panel layout once per user.
+mark="$HOME/.config/lime-layout-done"
+[ -e "$mark" ] && exit 0
+mkdir -p "$HOME/.config"
+for _ in $(seq 1 30); do
+  if qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+      "$(cat /usr/share/lime/layout.js)" >/dev/null 2>&1; then
+    touch "$mark"
+    exit 0
+  fi
+  sleep 1
+done

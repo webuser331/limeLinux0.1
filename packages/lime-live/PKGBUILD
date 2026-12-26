@@ -1,0 +1,16 @@
+pkgname=lime-live
+pkgver=1.0
+pkgrel=1
+pkgdesc="Lime Linux live session (removed by the installer)"
+arch=('any')
+license=('MIT')
+depends=('lime-desktop' 'sddm' 'sudo')
+
+package() {
+  cp -r "$startdir/files/." "$pkgdir/"
+  chmod 750 "$pkgdir/etc/sudoers.d"
+  chmod 440 "$pkgdir/etc/sudoers.d/10-lime-live"
+  install -d "$pkgdir/etc/systemd/system/multi-user.target.wants"
+  ln -s /usr/lib/systemd/system/lime-live-user.service \
+    "$pkgdir/etc/systemd/system/multi-user.target.wants/lime-live-user.service"
+}

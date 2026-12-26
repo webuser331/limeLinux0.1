@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+Target = lime-release
+
+[Action]
+Description = Applying Lime Linux identity...
+When = PostTransaction
+Exec = /usr/bin/cp /usr/lib/lime/os-release /usr/lib/os-release

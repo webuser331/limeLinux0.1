@@ -1,0 +1,8 @@
+#!/bin/sh
+# Keeps the system called Lime even after the base "filesystem" package updates.
+set -e
+rm -f /etc/os-release
+cp /usr/share/lime/os-release /etc/os-release
+cp /usr/share/lime/os-release /usr/lib/os-release
+printf 'Lime Linux \\r (\\l)\n\n' > /etc/issue
+printf 'DISTRIB_ID="Lime"\nDISTRIB_RELEASE="1.0"\nDISTRIB_DESCRIPTION="Lime Linux"\n' > /etc/lsb-release

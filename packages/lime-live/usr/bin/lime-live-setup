@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Готовит live-сессию при загрузке с ISO
+set -e
+sed -i 's/^#\(ru_RU.UTF-8 UTF-8\)/\1/; s/^#\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+locale-gen
+echo 'LANG=ru_RU.UTF-8' > /etc/locale.conf
+
+id live &>/dev/null || useradd -m -G wheel -s /bin/bash live
+passwd -d live
+echo 'live ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers.d/00-live
+chmod 440 /etc/sudoers.d/00-live
+mkdir -p /etc/sddm.conf.d
+printf '[Autologin]\nUser=live\nSession=plasma\n' > /etc/sddm.conf.d/10-live.conf
+
+mkdir -p /home/live/Desktop
+cat > /home/live/Desktop/install-lime.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Установить Lime Linux
+Icon=system-software-install
+Exec=konsole -e sudo lime-install
+EOF
+chmod 755 /home/live/Desktop/install-lime.desktop
+chown -R live: /home/live/Desktop

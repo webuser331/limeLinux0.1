@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Установщик Lime Linux. Стирает выбранный диск целиком.
+set -euo pipefail
+title="Установка Lime Linux"
+die() { whiptail --title "$title" --msgbox "$1" 10 60; exit 1; }
+
+[[ $EUID -eq 0 ]] || { echo "Запусти: sudo lime-install"; exit 1; }
+
+SFS=""
+for f in /run/archiso/bootmnt/lime/x86_64/airootfs.sfs /run/archiso/copytoram/airootfs.sfs; do
+  [[ -f $f ]] && SFS=$f && break
+done
+[[ -n $SFS ]] || die "Установщик работает только из live-системы Lime."
+
+# Диск, с которого загрузились, не предлагаем
+live_part=$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null || true)
+live_disk=""
+[[ -n $live_part ]] && live_disk="/dev/$(lsblk -no PKNAME "$live_part" | head -n1)"
+
+items=()
+while read -r name size type; do
+  [[ $type == disk && $name != "$live_disk" && $name != /dev/zram* && $name != /dev/fd* ]] || continue
+  items+=("$name" "$size")
+done < <(lsblk -dpno NAME,SIZE,TYPE)
+[[ ${#items[@]} -gt 0 ]] || die "Нет дисков для установки."
+
+disk=$(whiptail --title "$title" --menu "Выбери диск. ВСЕ данные на нём будут удалены." 18 70 8 "${items[@]}" 3>&1 1>&2 2>&3)
+typed=$(whiptail --title "$title" --inputbox "Все файлы на $disk пропадут.\nДля подтверждения введи: $disk" 12 60 3>&1 1>&2 2>&3)
+[[ $typed == "$disk" ]] || die "Отменено: диск не подтверждён."
+
+user=$(whiptail --title "$title" --inputbox "Имя пользователя (латиницей, маленькими буквами):" 10 60 3>&1 1>&2 2>&3)
+[[ $user =~ ^[a-z][a-z0-9_-]{0,30}$ && $user != root ]] || die "Недопустимое имя пользователя."
+pass=$(whiptail --title "$title" --passwordbox "Пароль:" 10 60 3>&1 1>&2 2>&3)
+pass2=$(whiptail --title "$title" --passwordbox "Повтори пароль:" 10 60 3>&1 1>&2 2>&3)
+[[ -n $pass && $pass == "$pass2" ]] || die "Пароли пустые или не совпадают."
+
+p=""; [[ $disk =~ [0-9]$ ]] && p=p
+trap 'umount -R /mnt 2>/dev/null || true' EXIT
+
+sgdisk --zap-all "$disk"
+sgdisk -n1:0:+1M -t1:ef02 -n2:0:+1G -t2:ef00 -n3:0:0 -t3:8300 "$disk"
+partprobe "$disk"; udevadm settle
+mkfs.fat -F32 "${disk}${p}2"
+mkfs.ext4 -F "${disk}${p}3"
+mount "${disk}${p}3" /mnt
+mkdir -p /mnt/boot
+mount "${disk}${p}2" /mnt/boot
+
+echo "Копирую систему..."
+unsquashfs -f -d /mnt "$SFS"
+
+# Ядро и initramfs для установленной системы
+kernel=$(ls /mnt/usr/lib/modules/*/vmlinuz | head -n1)
+install -Dm644 "$kernel" /mnt/boot/vmlinuz-linux
+rm -f /mnt/etc/mkinitcpio.conf.d/archiso.conf
+cat > /mnt/etc/mkinitcpio.d/linux.preset <<'EOF'
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default')
+default_image="/boot/initramfs-linux.img"
+EOF
+
+# Убираем настройки live-режима
+rm -rf /mnt/etc/systemd/system/getty@tty1.service.d \
+       /mnt/etc/systemd/system/etc-pacman.d-gnupg.mount \
+       /mnt/etc/systemd/journald.conf.d/volatile-storage.conf \
+       /mnt/etc/systemd/logind.conf.d/do-not-suspend.conf \
+       /mnt/root/.zlogin /mnt/root/.automated_script.sh
+find /mnt/etc/systemd/system \( -name 'pacman-init.service' -o -name 'choose-mirror.service' \
+  -o -name 'reflector.service' -o -name 'livecd-*' \) -exec rm -rf {} +
+: > /mnt/etc/machine-id
+
+genfstab -U /mnt > /mnt/etc/fstab
+echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' > /mnt/etc/pacman.d/mirrorlist
+if [[ -s /mnt/usr/lib/lime/repo-url ]] && ! grep -q '^\[lime\]' /mnt/etc/pacman.conf; then
+  printf '\n[lime]\nSigLevel = Optional TrustAll\nServer = %s\n' "$(cat /mnt/usr/lib/lime/repo-url)" >> /mnt/etc/pacman.conf
+fi
+
+arch-chroot /mnt pacman -Rdd --noconfirm lime-live
+arch-chroot /mnt pacman-key --init
+arch-chroot /mnt pacman-key --populate archlinux
+arch-chroot /mnt useradd -m -G wheel -s /bin/bash "$user"
+printf '%s:%s\n' "$user" "$pass" | arch-chroot /mnt chpasswd
+arch-chroot /mnt passwd -l root
+echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-wheel
+chmod 440 /mnt/etc/sudoers.d/10-wheel
+
+sed -i 's/^#\(ru_RU.UTF-8 UTF-8\)/\1/; s/^#\(en_US.UTF-8 UTF-8\)/\1/' /mnt/etc/locale.gen
+arch-chroot /mnt locale-gen
+echo 'LANG=ru_RU.UTF-8' > /mnt/etc/locale.conf
+ln -sf /usr/share/zoneinfo/Europe/Kyiv /mnt/etc/localtime
+
+arch-chroot /mnt mkinitcpio -P
+sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Lime"/' /mnt/etc/default/grub
+arch-chroot /mnt grub-install --target=i386-pc "$disk"
+arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot --removable
+arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg
+
+whiptail --title "$title" --msgbox "Lime Linux установлен. Перезагрузи компьютер и вынь флешку." 10 60

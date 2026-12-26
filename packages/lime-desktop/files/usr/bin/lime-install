@@ -1,0 +1,82 @@
+#!/bin/bash
+# Lime Linux installer: copies the running live system onto a whole disk.
+set -euo pipefail
+die() { echo "Ошибка: $*" >&2; exit 1; }
+
+[[ $EUID -eq 0 ]] || die "запусти через sudo"
+[[ -d /run/archiso ]] || die "установщик работает только из live-системы"
+
+echo "=== Установка Lime Linux ==="
+lsblk -dpno NAME,SIZE,MODEL,TYPE | awk '$NF=="disk"'
+read -rp "Диск для установки (например /dev/sda): " disk
+[[ -b $disk && $(lsblk -dno TYPE "$disk") == disk ]] || die "это не диск"
+[[ -z $(lsblk -nro MOUNTPOINTS "$disk" | tr -d '[:space:]') ]] || die "диск занят (подключён или это флешка с Lime)"
+(( $(blockdev --getsize64 "$disk") >= 30*1024*1024*1024 )) || die "нужно минимум 30 ГБ"
+
+echo "ВСЕ ДАННЫЕ на $disk будут стёрты."
+read -rp "Для подтверждения введи путь диска ещё раз: " again
+[[ $again == "$disk" ]] || die "отменено"
+
+read -rp "Имя пользователя (латиницей): " user
+[[ $user =~ ^[a-z_][a-z0-9_-]*$ && $user != root && $user != lime ]] || die "недопустимое имя"
+
+wipefs -af "$disk"
+parted -s "$disk" mklabel gpt \
+  mkpart bios 1MiB 3MiB set 1 bios_grub on \
+  mkpart esp fat32 3MiB 515MiB set 2 esp on \
+  mkpart lime ext4 515MiB 100%
+partprobe "$disk"; udevadm settle
+mapfile -t parts < <(lsblk -lnpo NAME,TYPE "$disk" | awk '$2=="part"{print $1}')
+esp=${parts[1]} root=${parts[2]}
+mkfs.fat -F32 "$esp"
+mkfs.ext4 -F -L Lime "$root"
+
+mount "$root" /mnt
+echo "Копирую систему, это займёт несколько минут..."
+rsync -aAXH --one-file-system --info=progress2 --exclude='/mnt/*' / /mnt/
+mkdir -p /mnt/boot/efi
+mount "$esp" /mnt/boot/efi
+
+# Remove everything that only the live session needs
+rm -f /mnt/etc/mkinitcpio.conf.d/archiso.conf /mnt/etc/sudoers.d/10-lime-live \
+      /mnt/etc/sddm.conf.d/10-lime-live.conf /mnt/etc/systemd/journald.conf.d/volatile-storage.conf \
+      /mnt/etc/systemd/logind.conf.d/do-not-suspend.conf
+rm -rf /mnt/etc/systemd/system/getty@tty1.service.d \
+       /mnt/etc/systemd/system/etc-pacman.d-gnupg.mount \
+       /mnt/etc/systemd/system/pacman-init.service \
+       /mnt/etc/systemd/system/multi-user.target.wants/pacman-init.service
+: > /mnt/etc/machine-id
+echo lime > /mnt/etc/hostname
+
+kver=$(uname -r)
+cp "/mnt/usr/lib/modules/$kver/vmlinuz" /mnt/boot/vmlinuz-linux
+cat > /mnt/etc/mkinitcpio.d/linux.preset <<'EOF'
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default')
+default_image="/boot/initramfs-linux.img"
+EOF
+genfstab -U /mnt > /mnt/etc/fstab
+
+arch-chroot /mnt pacman -Rns --noconfirm lime-live
+arch-chroot /mnt userdel -r lime
+arch-chroot /mnt useradd -m -G wheel,docker -s /bin/bash "$user"
+echo "Пароль для $user:"
+until arch-chroot /mnt passwd "$user"; do :; done
+arch-chroot /mnt passwd -l root
+echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-wheel
+chmod 440 /mnt/etc/sudoers.d/10-wheel
+
+arch-chroot /mnt pacman-key --init
+arch-chroot /mnt pacman-key --populate archlinux
+arch-chroot /mnt mkinitcpio -P
+
+sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Lime"/' /mnt/etc/default/grub
+arch-chroot /mnt grub-install --target=i386-pc "$disk"
+if [[ -d /sys/firmware/efi ]]; then
+  arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Lime
+  arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable
+fi
+arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg
+
+umount -R /mnt
+echo "Готово. Перезагрузи компьютер и вытащи флешку."

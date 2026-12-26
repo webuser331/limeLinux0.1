@@ -1,0 +1,12 @@
+pkgname=lime-release
+pkgver=1.0
+pkgrel=1
+pkgdesc="Lime Linux identity and branding"
+arch=('any')
+license=('MIT')
+depends=('filesystem')
+
+package() {
+  cp -r "$startdir/files/." "$pkgdir/"
+  chmod 755 "$pkgdir/usr/lib/lime/apply-branding"
+}

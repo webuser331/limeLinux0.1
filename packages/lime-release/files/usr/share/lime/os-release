@@ -1,0 +1,9 @@
+NAME="Lime Linux"
+PRETTY_NAME="Lime Linux"
+ID=lime
+ID_LIKE=arch
+BUILD_ID=rolling
+VERSION_ID=1.0
+ANSI_COLOR="38;2;163;230;53"
+HOME_URL="https://limelinux.org/"
+LOGO=lime-logo

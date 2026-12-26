@@ -1,0 +1,12 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+Target = lime-release
+Target = lsb-release
+
+[Action]
+Description = Applying Lime Linux branding...
+When = PostTransaction
+Exec = /usr/lib/lime/apply-branding

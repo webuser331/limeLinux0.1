@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# lime: команда управления системой
+case "${1:-help}" in
+  update)  sudo pacman -Syu ;;
+  install) shift; sudo pacman -S --needed "$@" ;;
+  remove)  shift; sudo pacman -Rns "$@" ;;
+  search)  shift; pacman -Ss "$@" ;;
+  info)    . /etc/os-release; echo "$PRETTY_NAME, ядро $(uname -r)" ;;
+  *)       echo "Использование: lime update | install <пакет> | remove <пакет> | search <слово> | info" ;;
+esac

@@ -1,0 +1,10 @@
+[General]
+AccentColor=163,230,53
+ColorScheme=BreezeDark
+BrowserApplication=firefox.desktop
+
+[KDE]
+LookAndFeelPackage=org.kde.breezedark.desktop
+
+[Icons]
+Theme=breeze-dark

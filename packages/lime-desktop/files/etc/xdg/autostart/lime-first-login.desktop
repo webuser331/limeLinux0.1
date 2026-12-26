@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Lime setup
+Exec=/usr/lib/lime/first-login
+OnlyShowIn=KDE;
+NoDisplay=true
