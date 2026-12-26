@@ -22,7 +22,12 @@ repo-add "$repo/lime.db.tar.gz" "$repo"/*.pkg.tar.zst
 # 2. Start from the official archiso template and turn it into Lime
 cp -r /usr/share/archiso/configs/releng "$profile"
 cat "$here/packages.extra" >> "$profile/packages.x86_64"
+# Explicit choices, so pacman does not pick the first provider on its own
+printf '%s\n' pipewire-jack qt6-multimedia-ffmpeg tesseract-data-eng tesseract-data-rus tesseract-data-ukr \
+  >> "$profile/packages.x86_64"
 sort -u -o "$profile/packages.x86_64" "$profile/packages.x86_64"
+# The template ships the text-only VirtualBox tools, which clash with the desktop ones
+sed -i '/^virtualbox-guest-utils-nox$/d' "$profile/packages.x86_64"
 
 cat >> "$profile/pacman.conf" <<EOF
 
